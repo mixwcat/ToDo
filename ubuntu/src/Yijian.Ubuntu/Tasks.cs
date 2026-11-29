@@ -12,21 +12,34 @@ using static Yijian.Core.Strings;
 namespace Yijian.Ubuntu;
 
 public sealed partial class MainWindow {
+    sealed class TaskCardRefs(TaskRow row,Border card,Control topLine,Control bottomLine,Border childBadge) {
+        public TaskRow Row => row;
+        public Border Card => card;
+        public Control TopLine => topLine;
+        public Control BottomLine => bottomLine;
+        public Border ChildBadge => childBadge;
+    }
     string? draggedId;
     Point dragOrigin;
     bool dragging;
-    Border? dropHighlight;
+    TaskCardRefs? dropHighlight;
     void BuildTaskList(Grid area) {
         taskList=new ListBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0)};
         ScrollViewer.SetHorizontalScrollBarVisibility(taskList,ScrollBarVisibility.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(taskList,ScrollBarVisibility.Auto);
         taskList.ItemTemplate=new FuncDataTemplate<TaskRow>((row,scope)=>row==null?new Border():TaskCard(row));area.Children.Add(taskList);
     }
+    Control MakeDropLine(VerticalAlignment align) {
+        var line=new Grid{Height=7,VerticalAlignment=align,IsVisible=false,IsHitTestVisible=false};
+        line.Children.Add(new Border{Width=7,Height=7,CornerRadius=new CornerRadius(4),HorizontalAlignment=HorizontalAlignment.Left,Background=B("Accent")});
+        line.Children.Add(new Border{Height=3,Margin=new Thickness(3,0,2,0),CornerRadius=new CornerRadius(1.5),VerticalAlignment=VerticalAlignment.Center,Background=B("Accent")});
+        return line;
+    }
     Control TaskCard(TaskRow row) {
         var task=row.Task;
         var content=new Grid{ColumnDefinitions=new ColumnDefinitions("23,25,*,24,23"),MinHeight=28};
-        var border=new Border{Tag=row,Margin=new Thickness(12+Math.Min(row.Depth,10)*18,3,12,3),Padding=new Thickness(5,state.Compact?5:11),CornerRadius=new CornerRadius(10),BorderBrush=B("Line"),BorderThickness=new Thickness(1),Background=B("Card"),Opacity=task.Done?.60:1,Child=content};
-        var drag=Btn("⠿","拖动调整同级未完成任务",()=>{});drag.Cursor=new Cursor(StandardCursorType.SizeAll);drag.Foreground=B("Muted");drag.Padding=new Thickness(2,0);drag.Height=28;
+        var border=new Border{Margin=new Thickness(0,3),Padding=new Thickness(5,state.Compact?5:11),CornerRadius=new CornerRadius(10),BorderBrush=B("Line"),BorderThickness=new Thickness(1),Background=B("Card"),Opacity=task.Done?.60:1,Child=content};
+        var drag=Btn("⠿","拖动调整顺序，或拖到其他任务上设为子任务",()=>{});drag.Cursor=new Cursor(StandardCursorType.SizeAll);drag.Foreground=B("Muted");drag.Padding=new Thickness(2,0);drag.Height=28;
         drag.AddHandler(PointerPressedEvent,(s,e)=>{if(task.Done||!e.GetCurrentPoint(drag).Properties.IsLeftButtonPressed)return;draggedId=task.Id;dragOrigin=e.GetPosition(taskList);dragging=false;e.Pointer.Capture(drag);e.Handled=true;},RoutingStrategies.Tunnel);
         drag.AddHandler(PointerMovedEvent,(s,e)=>DragTask(e),RoutingStrategies.Tunnel);
         drag.AddHandler(PointerReleasedEvent,(s,e)=>DropTask(drag,e),RoutingStrategies.Tunnel);
@@ -35,9 +48,19 @@ public sealed partial class MainWindow {
         var title=new TextBlock{Text=task.Title,Foreground=B("Fg"),TextWrapping=TextWrapping.Wrap,FontSize=13,LineHeight=22,VerticalAlignment=VerticalAlignment.Center,TextDecorations=task.Done?TextDecorations.Strikethrough:null};
         void Toggle(){if(row.HasChildren)store.Collapse(task.Id,!task.Collapsed);}
         var name=Btn("",row.HasChildren?(task.Collapsed?"点击展开子任务":"点击收起子任务"):"右键管理任务",Toggle);name.Content=title;name.MinHeight=28;name.Padding=new Thickness(3,0);name.VerticalAlignment=VerticalAlignment.Center;name.HorizontalContentAlignment=HorizontalAlignment.Stretch;Place(content,name,0,2);
+        var childBadge=new Border{Background=B("Soft"),BorderBrush=B("Accent"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(6),Padding=new Thickness(7,2),Margin=new Thickness(6,0,0,0),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,IsVisible=false,IsHitTestVisible=false,Child=new TextBlock{Text="↳ "+T("设为子任务"),FontSize=10,FontWeight=FontWeight.SemiBold,Foreground=B("Accent")}};
+        Place(content,childBadge,0,2);
         var arrow=Btn(row.HasChildren?(task.Collapsed?"▸":"▾"):"",row.HasChildren?(task.Collapsed?"点击展开子任务":"点击收起子任务"):"右键管理任务",Toggle);arrow.Padding=new Thickness(2,0);arrow.Height=28;arrow.Foreground=B("Muted");Place(content,arrow,0,3);
         var more=Btn("⋯","任务菜单",()=>{var menu=TaskMenu(task.Id);menu.Open(border);});more.Padding=new Thickness(2,0);more.Height=28;more.Foreground=B("Muted");Place(content,more,0,4);
-        border.ContextMenu=TaskMenu(task.Id);return border;
+        border.ContextMenu=TaskMenu(task.Id);
+        var topLine=MakeDropLine(VerticalAlignment.Top);
+        var bottomLine=MakeDropLine(VerticalAlignment.Bottom);
+        var refs=new TaskCardRefs(row,border,topLine,bottomLine,childBadge);
+        var inner=new Grid{Margin=new Thickness(12+Math.Min(row.Depth,10)*18,0,12,0)};
+        inner.Children.Add(border);inner.Children.Add(topLine);inner.Children.Add(bottomLine);
+        var outer=new Grid{Tag=refs,Background=Brushes.Transparent};
+        outer.Children.Add(inner);
+        return outer;
     }
     void RefreshTasks() {
         if(taskList==null)return;
@@ -58,27 +81,54 @@ public sealed partial class MainWindow {
 
     // Pointer capture keeps drag behavior local to this list, under both X11 and Wayland.
     // Only realized cards are inspected; the virtualized list does not retain off-screen cards.
-    Border? DropTarget(Point point) {
-        if(draggedId==null||!new Rect(taskList.Bounds.Size).Contains(point))return null;
-        var source=store.Snapshot().Tasks.FirstOrDefault(t=>t.Id==draggedId);if(source==null||source.Done)return null;
-        return taskList.GetVisualDescendants().OfType<Border>().FirstOrDefault(card=>{
-            if(card.Tag is not TaskRow row||row.Task.Id==source.Id||row.Task.Done||row.Task.ParentId!=source.ParentId)return false;
-            var origin=card.TranslatePoint(default,taskList);return origin.HasValue&&new Rect(origin.Value,card.Bounds.Size).Contains(point);
-        });
+    (TaskCardRefs? Target,TaskDropMode Mode) DropTarget(Point point) {
+        if(draggedId==null||!new Rect(taskList.Bounds.Size).Contains(point))return(null,TaskDropMode.Inside);
+        foreach(var container in taskList.GetVisualDescendants().OfType<Grid>()) {
+            if(container.Tag is not TaskCardRefs refs)continue;
+            var origin=container.TranslatePoint(default,taskList);
+            if(!origin.HasValue||!new Rect(origin.Value,container.Bounds.Size).Contains(point))continue;
+            var mode=TaskStore.ResolveDropMode(point.Y-origin.Value.Y,container.Bounds.Height);
+            return store.CanDrop(draggedId,refs.Row.Task.Id,mode)?(refs,mode):(null,mode);
+        }
+        return(null,TaskDropMode.Inside);
     }
-    void ClearDropHighlight(){if(dropHighlight!=null){dropHighlight.BorderBrush=B("Line");dropHighlight=null;}}
+    void ClearDropHighlight() {
+        if(dropHighlight==null)return;
+        dropHighlight.Card.Background=B("Card");
+        dropHighlight.Card.BorderBrush=B("Line");
+        dropHighlight.Card.BorderThickness=new Thickness(1);
+        dropHighlight.Card.Padding=new Thickness(5,state.Compact?5:11);
+        dropHighlight.TopLine.IsVisible=false;
+        dropHighlight.BottomLine.IsVisible=false;
+        dropHighlight.ChildBadge.IsVisible=false;
+        dropHighlight=null;
+    }
+    void ApplyDropHighlight(TaskCardRefs refs,TaskDropMode mode) {
+        if(dropHighlight!=null&&dropHighlight!=refs)ClearDropHighlight();
+        dropHighlight=refs;
+        var inside=mode==TaskDropMode.Inside;
+        refs.Card.Background=B(inside?"DropBright":"Card");
+        refs.Card.BorderBrush=B(inside?"Accent":"Line");
+        refs.Card.BorderThickness=new Thickness(inside?2:1);
+        refs.Card.Padding=inside?new Thickness(4,state.Compact?4:10):new Thickness(5,state.Compact?5:11);
+        refs.TopLine.IsVisible=mode==TaskDropMode.Before;
+        refs.BottomLine.IsVisible=mode==TaskDropMode.After;
+        refs.ChildBadge.IsVisible=inside;
+    }
     void DragTask(PointerEventArgs e) {
         if(draggedId==null||!e.GetCurrentPoint(taskList).Properties.IsLeftButtonPressed)return;
         var point=e.GetPosition(taskList);if(!dragging&&Math.Abs(point.Y-dragOrigin.Y)<6&&Math.Abs(point.X-dragOrigin.X)<6)return;
-        dragging=true;ClearDropHighlight();dropHighlight=DropTarget(point);if(dropHighlight!=null)dropHighlight.BorderBrush=B("Accent");
+        dragging=true;
+        var(target,mode)=DropTarget(point);
+        if(target!=null)ApplyDropHighlight(target,mode);else ClearDropHighlight();
         var scroll=taskList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
         if(scroll!=null&&(point.Y<28||point.Y>taskList.Bounds.Height-28))scroll.Offset=new Vector(scroll.Offset.X,Math.Clamp(scroll.Offset.Y+(point.Y<28?-16:16),0,Math.Max(0,scroll.Extent.Height-scroll.Viewport.Height)));
         e.Handled=true;
     }
     void DropTask(Button handle,PointerReleasedEventArgs e) {
-        var id=draggedId;var target=dragging?DropTarget(e.GetPosition(taskList)):null;
-        var row=target?.Tag as TaskRow;var after=target!=null&&e.GetPosition(target).Y>target.Bounds.Height/2;
+        var id=draggedId;var(target,mode)=dragging?DropTarget(e.GetPosition(taskList)):(null,TaskDropMode.Inside);
         draggedId=null;dragging=false;ClearDropHighlight();e.Pointer.Capture(null);
-        if(id!=null&&row!=null)store.Move(id,row.Task.Id,after);e.Handled=true;
+        if(id!=null&&target!=null){try{store.DropMove(id,target.Row.Task.Id,mode);}catch(ArgumentException ex){ReportError(ex.Message);}}
+        e.Handled=true;
     }
 }

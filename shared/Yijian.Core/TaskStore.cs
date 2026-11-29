@@ -6,6 +6,7 @@ namespace Yijian.Core;
 public sealed record TodoTask(string Id, string Title, string? ParentId = null, bool Done = false, long CompletedAt = 0, bool Collapsed = false);
 public sealed record TaskSnapshot(long Revision, List<TodoTask> Tasks);
 public sealed record TaskRow(TodoTask Task, int Depth, bool HasChildren);
+public enum TaskDropMode { Before, After, Inside }
 
 // Platform-neutral, atomic task operations. Hosts subscribe to Changed to persist and render.
 public sealed class TaskStore
@@ -105,6 +106,48 @@ public sealed class TaskStore
         var from=Find(list,id); var to=Find(list,targetId); var item=list[from];
         if(item.Done || list[to].Done || item.ParentId!=list[to].ParentId) throw new ArgumentException(T("只能调整同一层级的未完成任务。"));
         if(id==targetId) return; list.RemoveAt(from); to=Find(list,targetId); list.Insert(to+(after?1:0),item);
+    });
+    public static TaskDropMode ResolveDropMode(double y,double height) {
+        if(height<=0) return TaskDropMode.Inside;
+        var edge=Math.Min(18.0,height*0.28);
+        if(y<edge) return TaskDropMode.Before;
+        if(y>height-edge) return TaskDropMode.After;
+        return TaskDropMode.Inside;
+    }
+    public static bool CanDrop(IReadOnlyList<TodoTask> list,string id,string targetId,TaskDropMode mode) {
+        if(string.IsNullOrEmpty(id)||string.IsNullOrEmpty(targetId)||id==targetId) return false;
+        TodoTask? from=null,to=null;
+        var map=new Dictionary<string,TodoTask>(list.Count);
+        foreach(var t in list) { map[t.Id]=t; if(t.Id==id)from=t; if(t.Id==targetId)to=t; }
+        if(from==null||to==null||from.Done||to.Done) return false;
+        if(mode==TaskDropMode.Inside&&from.ParentId==targetId) return false;
+        var cursor=to.ParentId;
+        var steps=0;
+        while(cursor!=null&&steps++<64) {
+            if(cursor==id) return false;
+            if(!map.TryGetValue(cursor,out var parent)) break;
+            cursor=parent.ParentId;
+        }
+        return true;
+    }
+    public bool CanDrop(string id,string targetId,TaskDropMode mode) { lock(gate) return CanDrop(tasks,id,targetId,mode); }
+    public void DropMove(string id,string targetId,TaskDropMode mode) => Change(list => {
+        var from=Find(list,id); var to=Find(list,targetId); var item=list[from]; var target=list[to];
+        if(item.Done||target.Done) throw new ArgumentException(T("只能移动未完成的任务。"));
+        if(!CanDrop(list,id,targetId,mode)) {
+            if(mode==TaskDropMode.Inside&&item.ParentId==targetId) return;
+            throw new ArgumentException(T("不能形成循环，任务最多支持 64 层。"));
+        }
+        if(mode==TaskDropMode.Inside) {
+            list[to]=target with { Collapsed=false };
+            list.RemoveAt(from);
+            list.Add(item with { ParentId=targetId });
+        } else {
+            var updated=item with { ParentId=target.ParentId };
+            list.RemoveAt(from);
+            to=Find(list,targetId);
+            list.Insert(to+(mode==TaskDropMode.After?1:0),updated);
+        }
     });
     public void Remove(string id) => Change(list => {
         Find(list,id); var selected=new HashSet<string> {id}; bool added;

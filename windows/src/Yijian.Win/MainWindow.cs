@@ -18,7 +18,9 @@ using static Yijian.Core.Strings;
 
 namespace Yijian.Win;
 
-public sealed class TaskView(TaskRow row,bool compact) {
+public sealed class TaskView(TaskRow row,bool compact) : INotifyPropertyChanged {
+    public event PropertyChangedEventHandler? PropertyChanged;
+    TaskDropMode? dropMode;
     public string Id=>row.Task.Id;
     public string Title=>row.Task.Title;
     public bool Done=>row.Task.Done;
@@ -28,14 +30,32 @@ public sealed class TaskView(TaskRow row,bool compact) {
     public string CheckTag=>"check:"+Id;
     public string MenuTag=>"menu:"+Id;
     public string DragTag=>"drag:"+Id;
-    public Thickness Indent=>new(12+Math.Min(row.Depth,10)*18,3,12,3);
-    public Thickness Padding=>new(5,compact?5:11,5,compact?5:11);
+    public Thickness RowMargin=>new(12+Math.Min(row.Depth,10)*18,0,12,0);
+    public Thickness Padding=>dropMode==TaskDropMode.Inside?new(4,compact?4:10,4,compact?4:10):new(5,compact?5:11,5,compact?5:11);
     public double Opacity=>Done?.60:1;
     public TextDecorationCollection? Decorations=>Done?TextDecorations.Strikethrough:null;
     public string Hint=>T(row.HasChildren?(row.Task.Collapsed?"点击展开子任务":"点击收起子任务"):"右键管理任务");
-    public string DragHint=>T("拖动调整同级未完成任务");
+    public string DragHint=>T("拖动调整顺序，或拖到其他任务上设为子任务");
+    public string DropChildHint=>"↳ "+T("设为子任务");
     public string CheckHint=>T("标记完成");
     public string MenuHint=>T("任务菜单");
+    public TaskDropMode? DropMode {
+        get=>dropMode;
+        set {
+            if(dropMode==value)return;
+            dropMode=value;
+            PropertyChanged?.Invoke(this,new(nameof(DropMode)));
+            PropertyChanged?.Invoke(this,new(nameof(IsDropInside)));
+            PropertyChanged?.Invoke(this,new(nameof(TopDropVisibility)));
+            PropertyChanged?.Invoke(this,new(nameof(BottomDropVisibility)));
+            PropertyChanged?.Invoke(this,new(nameof(ChildDropVisibility)));
+            PropertyChanged?.Invoke(this,new(nameof(Padding)));
+        }
+    }
+    public bool IsDropInside=>dropMode==TaskDropMode.Inside;
+    public Visibility TopDropVisibility=>dropMode==TaskDropMode.Before?Visibility.Visible:Visibility.Collapsed;
+    public Visibility BottomDropVisibility=>dropMode==TaskDropMode.After?Visibility.Visible:Visibility.Collapsed;
+    public Visibility ChildDropVisibility=>dropMode==TaskDropMode.Inside?Visibility.Visible:Visibility.Collapsed;
 }
 
 public sealed partial class MainWindow : Window {
@@ -52,7 +72,7 @@ public sealed partial class MainWindow : Window {
     ScrollViewer chatScroll=null!; StackPanel messages=null!; StackPanel? welcome; TextBox composer=null!; Button send=null!,newChat=null!;
     CancellationTokenSource? aiCancellation; string key=""; bool aiOpen,busy,initializing=true,capturingShortcut;
     DateTime lastNoteOpened=DateTime.MinValue;
-    Point dragStart; string? dragId;
+    Point dragStart; string? dragId; TaskView? dropPreviewView;
     TrayIcon? tray; bool exitRequested;
     HwndSource? hwndSource;
     static readonly Brush Transparent=Brushes.Transparent;
@@ -90,8 +110,8 @@ public sealed partial class MainWindow : Window {
     internal Brush B(string name)=>(Brush)Resources[name];
     void Theme() {
         if(Resources.MergedDictionaries.Count==0) Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("pack://application:,,,/一件Todo;component/ControlStyles.xaml",UriKind.Absolute)});
-        string bg=state.Dark?"#1e2421":"#fbfcf9",card=state.Dark?"#29322c":"#ffffff",fg=state.Dark?"#f0f3ef":"#28382d",muted=state.Dark?"#b3beb5":"#8a978d",line=state.Dark?"#3a463e":"#e5ebe3",accent=state.Dark?"#a1c6a7":"#4f765c",soft=state.Dark?"#303e34":"#edf3e9";
-        foreach(var (name,color) in new[]{("Bg",bg),("Card",card),("Fg",fg),("Muted",muted),("Line",line),("Accent",accent),("Soft",soft),("Danger",state.Dark?"#d99b8f":"#ad645a")}) { var parsed=(Color)ColorConverter.ConvertFromString(color); if(palette.TryGetValue(name,out var existing)) existing.Value=parsed; else {var entry=new ThemeColor(parsed);palette[name]=entry;var brush=new SolidColorBrush();BindingOperations.SetBinding(brush,SolidColorBrush.ColorProperty,new Binding("Value"){Source=entry});Resources[name]=brush;} }
+        string bg=state.Dark?"#1e2421":"#fbfcf9",card=state.Dark?"#29322c":"#ffffff",fg=state.Dark?"#f0f3ef":"#28382d",muted=state.Dark?"#b3beb5":"#8a978d",line=state.Dark?"#3a463e":"#e5ebe3",accent=state.Dark?"#a1c6a7":"#4f765c",soft=state.Dark?"#303e34":"#edf3e9",dropBright=state.Dark?"#43574a":"#e4efe7";
+        foreach(var (name,color) in new[]{("Bg",bg),("Card",card),("Fg",fg),("Muted",muted),("Line",line),("Accent",accent),("Soft",soft),("Danger",state.Dark?"#d99b8f":"#ad645a"),("DropBright",dropBright)}) { var parsed=(Color)ColorConverter.ConvertFromString(color); if(palette.TryGetValue(name,out var existing)) existing.Value=parsed; else {var entry=new ThemeColor(parsed);palette[name]=entry;var brush=new SolidColorBrush();BindingOperations.SetBinding(brush,SolidColorBrush.ColorProperty,new Binding("Value"){Source=entry});Resources[name]=brush;} }
         SetResourceReference(BackgroundProperty,"Bg");SetResourceReference(ForegroundProperty,"Fg");
         var button=new Style(typeof(Button));button.Setters.Add(new Setter(Control.BackgroundProperty,Transparent));button.Setters.Add(new Setter(Control.ForegroundProperty,B("Fg")));button.Setters.Add(new Setter(Control.BorderThicknessProperty,new Thickness(0)));button.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(8,6,8,6)));button.Setters.Add(new Setter(Control.CursorProperty,Cursors.Hand));button.Setters.Add(new Setter(Control.FontFamilyProperty,FontFamily));
         button.Setters.Add(new Setter(Control.TemplateProperty,(ControlTemplate)XamlReader.Parse("<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'><Border x:Name='b' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' CornerRadius='7' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Padding='{TemplateBinding Padding}'><ContentPresenter HorizontalAlignment='{TemplateBinding HorizontalContentAlignment}' VerticalAlignment='Center'/></Border><ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='b' Property='Opacity' Value='.68'/></Trigger><Trigger Property='IsEnabled' Value='False'><Setter TargetName='b' Property='Opacity' Value='.4'/></Trigger></ControlTemplate.Triggers></ControlTemplate>")));
@@ -125,18 +145,38 @@ public sealed partial class MainWindow : Window {
         var container=new Style(typeof(ListBoxItem));container.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(0)));container.Setters.Add(new Setter(Control.MarginProperty,new Thickness(0)));container.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty,HorizontalAlignment.Stretch));container.Setters.Add(new Setter(Control.FocusableProperty,false));container.Setters.Add(new Setter(Control.TemplateProperty,(ControlTemplate)XamlReader.Parse("<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ListBoxItem'><ContentPresenter/></ControlTemplate>")));taskList.ItemContainerStyle=container;
         taskList.ItemTemplate=(DataTemplate)XamlReader.Parse("""
         <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Yijian.Win;assembly=一件Todo">
-          <Border Margin="{Binding Indent}" Padding="{Binding Padding}" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Opacity="{Binding Opacity}">
-            <Grid MinHeight="28" SnapsToDevicePixels="True"><Grid.ColumnDefinitions><ColumnDefinition Width="23"/><ColumnDefinition Width="25"/><ColumnDefinition Width="*"/><ColumnDefinition Width="24"/><ColumnDefinition Width="23"/></Grid.ColumnDefinitions>
-              <Button Content="⠿" Tag="{Binding DragTag}" Height="28" VerticalAlignment="Center" Padding="2,0" Cursor="SizeAll" Foreground="{DynamicResource Muted}" ToolTip="{Binding DragHint}"/>
-              <CheckBox Grid.Column="1" IsChecked="{Binding Done, Mode=OneWay}" Tag="{Binding CheckTag}" Height="28" VerticalAlignment="Center" VerticalContentAlignment="Center" Padding="0" ToolTip="{Binding CheckHint}"/>
-              <Button Grid.Column="2" Tag="{Binding ToggleTag}" MinHeight="28" VerticalAlignment="Center" VerticalContentAlignment="Center" Padding="3,0" HorizontalContentAlignment="Stretch" ToolTip="{Binding Hint}"><TextBlock Text="{Binding Title}" TextDecorations="{Binding Decorations}" Foreground="{DynamicResource Fg}" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="22" LineStackingStrategy="BlockLineHeight"/></Button>
-              <Button Grid.Column="3" Tag="{Binding ToggleTag}" Content="{Binding Arrow}" Height="28" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Padding="2,0"/>
-              <Button Grid.Column="4" Tag="{Binding MenuTag}" Content="⋯" Height="28" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Padding="2,0" ToolTip="{Binding MenuHint}"/>
+          <Grid Background="Transparent">
+            <Grid Margin="{Binding RowMargin}">
+              <Border x:Name="CardBorder" Margin="0,3,0,3" Padding="{Binding Padding}" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Opacity="{Binding Opacity}">
+                <Grid MinHeight="28" SnapsToDevicePixels="True"><Grid.ColumnDefinitions><ColumnDefinition Width="23"/><ColumnDefinition Width="25"/><ColumnDefinition Width="*"/><ColumnDefinition Width="24"/><ColumnDefinition Width="23"/></Grid.ColumnDefinitions>
+                  <Button Content="⠿" Tag="{Binding DragTag}" Height="28" VerticalAlignment="Center" Padding="2,0" Cursor="SizeAll" Foreground="{DynamicResource Muted}" ToolTip="{Binding DragHint}"/>
+                  <CheckBox Grid.Column="1" IsChecked="{Binding Done, Mode=OneWay}" Tag="{Binding CheckTag}" Height="28" VerticalAlignment="Center" VerticalContentAlignment="Center" Padding="0" ToolTip="{Binding CheckHint}"/>
+                  <Button Grid.Column="2" Tag="{Binding ToggleTag}" MinHeight="28" VerticalAlignment="Center" VerticalContentAlignment="Center" Padding="3,0" HorizontalContentAlignment="Stretch" ToolTip="{Binding Hint}"><TextBlock Text="{Binding Title}" TextDecorations="{Binding Decorations}" Foreground="{DynamicResource Fg}" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="22" LineStackingStrategy="BlockLineHeight"/></Button>
+                  <Border Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,0,0" Padding="7,2" CornerRadius="6" Background="{DynamicResource Soft}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" Visibility="{Binding ChildDropVisibility}" IsHitTestVisible="False"><TextBlock Text="{Binding DropChildHint}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/></Border>
+                  <Button Grid.Column="3" Tag="{Binding ToggleTag}" Content="{Binding Arrow}" Height="28" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Padding="2,0"/>
+                  <Button Grid.Column="4" Tag="{Binding MenuTag}" Content="⋯" Height="28" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Padding="2,0" ToolTip="{Binding MenuHint}"/>
+                </Grid>
+              </Border>
+              <Grid VerticalAlignment="Top" Height="7" Visibility="{Binding TopDropVisibility}" IsHitTestVisible="False">
+                <Border Width="7" Height="7" CornerRadius="4" HorizontalAlignment="Left" Background="{DynamicResource Accent}"/>
+                <Border Height="3" Margin="3,0,2,0" CornerRadius="1.5" VerticalAlignment="Center" Background="{DynamicResource Accent}"/>
+              </Grid>
+              <Grid VerticalAlignment="Bottom" Height="7" Visibility="{Binding BottomDropVisibility}" IsHitTestVisible="False">
+                <Border Width="7" Height="7" CornerRadius="4" HorizontalAlignment="Left" Background="{DynamicResource Accent}"/>
+                <Border Height="3" Margin="3,0,2,0" CornerRadius="1.5" VerticalAlignment="Center" Background="{DynamicResource Accent}"/>
+              </Grid>
             </Grid>
-          </Border>
+          </Grid>
+          <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsDropInside}" Value="True">
+              <Setter TargetName="CardBorder" Property="Background" Value="{DynamicResource DropBright}"/>
+              <Setter TargetName="CardBorder" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+              <Setter TargetName="CardBorder" Property="BorderThickness" Value="2"/>
+            </DataTrigger>
+          </DataTemplate.Triggers>
         </DataTemplate>
         """);
-        taskList.AddHandler(ButtonBase.ClickEvent,new RoutedEventHandler(TaskClick));taskList.PreviewMouseRightButtonUp+=TaskRightClick;taskList.PreviewMouseLeftButtonDown+=DragBegin;taskList.PreviewMouseMove+=DragMoveTask;taskList.PreviewMouseLeftButtonUp+=(s,e)=>dragId=null;taskList.DragOver+=DragOverTask;taskList.Drop+=DropTask;taskList.DragLeave+=(s,e)=>taskList.BorderThickness=new Thickness(0);listArea.Children.Add(taskList);
+        taskList.AddHandler(ButtonBase.ClickEvent,new RoutedEventHandler(TaskClick));taskList.PreviewMouseRightButtonUp+=TaskRightClick;taskList.PreviewMouseLeftButtonDown+=DragBegin;taskList.PreviewMouseMove+=DragMoveTask;taskList.PreviewMouseLeftButtonUp+=(s,e)=>dragId=null;taskList.DragOver+=DragOverTask;taskList.Drop+=DropTask;taskList.DragLeave+=(s,e)=>{var p=e.GetPosition(taskList);if(p.X<=0||p.Y<=0||p.X>=taskList.ActualWidth||p.Y>=taskList.ActualHeight)ClearDropPreview();};listArea.Children.Add(taskList);
         empty=Text("给今天留一点方向\n点击下方 ＋，添加一件事",13,"Muted");empty.TextAlignment=TextAlignment.Center;empty.HorizontalAlignment=HorizontalAlignment.Center;empty.VerticalAlignment=VerticalAlignment.Center;empty.LineHeight=27;listArea.Children.Add(empty);
         var add=Btn("＋   添加任务","添加任务",()=>EditTask(null,null));add.Margin=new Thickness(27,17,27,9);add.Height=44;add.Background=B("Soft");add.Foreground=B("Accent");add.FontSize=14;Grid.SetRow(add,4);main.Children.Add(add);
         var footer=new StackPanel();Grid.SetRow(footer,5);main.Children.Add(footer);
@@ -196,11 +236,12 @@ public sealed partial class MainWindow : Window {
     }
     OverlayDialog Dialog(string title,double width,double height)=>new(this,title,width,height);
 
+    void ClearDropPreview(){if(dropPreviewView!=null){dropPreviewView.DropMode=null;dropPreviewView=null;}}
     void DragBegin(object sender,MouseButtonEventArgs e){var b=Ancestor<Button>(e.OriginalSource as DependencyObject);dragId=b?.Tag is string tag&&tag.StartsWith("drag:")?tag[5..]:null;dragStart=e.GetPosition(taskList);}
-    void DragMoveTask(object sender,MouseEventArgs e){if(dragId==null||e.LeftButton!=MouseButtonState.Pressed)return;var p=e.GetPosition(taskList);if(Math.Abs(p.X-dragStart.X)<SystemParameters.MinimumHorizontalDragDistance&&Math.Abs(p.Y-dragStart.Y)<SystemParameters.MinimumVerticalDragDistance)return;var id=dragId;dragId=null;if(store.Snapshot().Tasks.First(t=>t.Id==id).Done)return;DragDrop.DoDragDrop(taskList,new DataObject("Yijian.Task",id),DragDropEffects.Move);}
-    bool DropTarget(DragEventArgs e,out string id,out TaskView? target,out ListBoxItem? container){id=e.Data.GetData("Yijian.Task") as string??"";container=Ancestor<ListBoxItem>(e.OriginalSource as DependencyObject);target=container?.DataContext as TaskView;if(target==null||id==""||target.Done)return false;var all=store.Snapshot().Tasks;var sourceId=id;var targetId=target.Id;var from=all.FirstOrDefault(t=>t.Id==sourceId);var to=all.FirstOrDefault(t=>t.Id==targetId);return from!=null&&to!=null&&!from.Done&&from.Id!=to.Id&&from.ParentId==to.ParentId;}
-    void DragOverTask(object sender,DragEventArgs e){bool valid=DropTarget(e,out _,out _,out var container);e.Effects=valid?DragDropEffects.Move:DragDropEffects.None;e.Handled=true;taskList.BorderBrush=B("Accent");taskList.BorderThickness=new Thickness(valid?1:0);if(valid&&container!=null){var point=e.GetPosition(taskList);if(point.Y<28)taskList.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice,Environment.TickCount,120){RoutedEvent=Mouse.MouseWheelEvent});else if(point.Y>taskList.ActualHeight-28)taskList.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice,Environment.TickCount,-120){RoutedEvent=Mouse.MouseWheelEvent});}}
-    void DropTask(object sender,DragEventArgs e){taskList.BorderThickness=new Thickness(0);if(DropTarget(e,out var id,out var target,out var container))store.Move(id,target!.Id,e.GetPosition(container).Y>container!.ActualHeight/2);e.Handled=true;}
+    void DragMoveTask(object sender,MouseEventArgs e){if(dragId==null||e.LeftButton!=MouseButtonState.Pressed)return;var p=e.GetPosition(taskList);if(Math.Abs(p.X-dragStart.X)<SystemParameters.MinimumHorizontalDragDistance&&Math.Abs(p.Y-dragStart.Y)<SystemParameters.MinimumVerticalDragDistance)return;var id=dragId;dragId=null;if(store.Snapshot().Tasks.First(t=>t.Id==id).Done)return;DragDrop.DoDragDrop(taskList,new DataObject("Yijian.Task",id),DragDropEffects.Move);ClearDropPreview();}
+    bool DropTarget(DragEventArgs e,out string id,out TaskView? target,out ListBoxItem? container,out TaskDropMode mode){id=e.Data.GetData("Yijian.Task") as string??"";container=Ancestor<ListBoxItem>(e.OriginalSource as DependencyObject);target=container?.DataContext as TaskView;mode=TaskDropMode.Inside;if(target==null||id==""||container==null)return false;mode=TaskStore.ResolveDropMode(e.GetPosition(container).Y,container.ActualHeight);return store.CanDrop(id,target.Id,mode);}
+    void DragOverTask(object sender,DragEventArgs e){bool valid=DropTarget(e,out _,out var target,out var container,out var mode);e.Effects=valid?DragDropEffects.Move:DragDropEffects.None;e.Handled=true;if(valid&&target!=null){if(dropPreviewView!=target)ClearDropPreview();dropPreviewView=target;target.DropMode=mode;}else ClearDropPreview();if(container!=null){var point=e.GetPosition(taskList);if(point.Y<28)taskList.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice,Environment.TickCount,120){RoutedEvent=Mouse.MouseWheelEvent});else if(point.Y>taskList.ActualHeight-28)taskList.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice,Environment.TickCount,-120){RoutedEvent=Mouse.MouseWheelEvent});}}
+    void DropTask(object sender,DragEventArgs e){var valid=DropTarget(e,out var id,out var target,out _,out var mode);ClearDropPreview();if(valid&&target!=null){try{store.DropMove(id,target.Id,mode);}catch(ArgumentException ex){status.Text=ex.Message;}}e.Handled=true;}
     void BuildChat() {
         chat=new Grid{Visibility=Visibility.Collapsed,Margin=new Thickness(0)};chat.SetResourceReference(Panel.BackgroundProperty,"Bg");foreach(var h in new[]{GridLength.Auto,new GridLength(1,GridUnitType.Star),GridLength.Auto})chat.RowDefinitions.Add(new RowDefinition{Height=h});Grid.SetColumn(chat,2);layout.Children.Add(chat);
         var header=new Grid{Margin=new Thickness(23,18,14,12)};header.ColumnDefinitions.Add(new ColumnDefinition());header.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});chat.Children.Add(header);var label=new StackPanel();label.Children.Add(Text("任务伙伴",17));var subtitle=Text("一起把事情理清楚",10,"Muted");subtitle.Margin=new Thickness(0,5,0,0);label.Children.Add(subtitle);header.Children.Add(label);

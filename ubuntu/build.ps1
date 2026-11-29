@@ -2,11 +2,17 @@ param(
     [ValidateSet('linux-x64','linux-arm64')][string]$Runtime = 'linux-x64',
     [switch]$FrameworkDependent
 )
-# Cross-publish from PowerShell 7; the archive records executable Unix permissions.
 $ErrorActionPreference = 'Stop'
 $todoUbuntuRoot = [IO.Path]::GetFullPath($PSScriptRoot)
 $todoStage = Join-Path ([IO.Path]::GetTempPath()) ('Yijian-linux-publish-' + [Guid]::NewGuid().ToString('N'))
 $todoPackage = "yijian-todo-$Runtime"
+
+function ToWsl($p) {
+    $drive = $p[0].ToString().ToLower()
+    $rest  = $p.Substring(2).Replace('\','/')
+    return "/mnt/$drive$rest"
+}
+
 try {
     dotnet publish (Join-Path $todoUbuntuRoot 'src/Yijian.Ubuntu') -c Release -r $Runtime --self-contained (-not $FrameworkDependent).ToString().ToLowerInvariant() -p:PublishSingleFile=true -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false -o $todoStage --nologo
     if ($LASTEXITCODE -ne 0) { throw 'Linux publish failed' }
@@ -14,18 +20,13 @@ try {
     $todoDist = Join-Path $todoUbuntuRoot 'dist'
     New-Item -ItemType Directory -Path $todoDist -Force | Out-Null
     $todoArchive = Join-Path $todoDist "$todoPackage.tar.gz"
-    $todoOutput = [IO.File]::Create($todoArchive)
-    $todoGzip = [IO.Compression.GZipStream]::new($todoOutput, [IO.Compression.CompressionLevel]::Optimal)
-    $todoTar = [System.Formats.Tar.TarWriter]::new($todoGzip, $true)
-    try {
-        foreach ($todoFile in Get-ChildItem -LiteralPath $todoStage -Recurse -File) {
-            $todoRelative = [IO.Path]::GetRelativePath($todoStage, $todoFile.FullName).Replace('\','/')
-            $todoEntry = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, "$todoPackage/$todoRelative")
-            $todoEntry.Mode = [IO.UnixFileMode]$(if ($todoRelative -in @('YijianTodo','install.sh')) {493} else {420})
-            $todoEntry.DataStream = [IO.File]::OpenRead($todoFile.FullName)
-            try { $todoTar.WriteEntry($todoEntry) } finally { $todoEntry.DataStream.Dispose() }
-        }
-    } finally { $todoTar.Dispose(); $todoGzip.Dispose(); $todoOutput.Dispose() }
+    $todoLeaf      = Split-Path $todoStage -Leaf
+    $todoTmpDir    = Split-Path $todoStage -Parent
+    $todoStageWsl  = ToWsl $todoStage
+    $todoTmpWsl    = ToWsl $todoTmpDir
+    $todoArchiveWsl = ToWsl $todoArchive
+    wsl -e bash -c "chmod +x '$todoStageWsl/YijianTodo' '$todoStageWsl/install.sh' 2>/dev/null; cd '$todoTmpWsl' && tar -czf '$todoArchiveWsl' --transform 's|^$todoLeaf|$todoPackage|' '$todoLeaf'"
+    if ($LASTEXITCODE -ne 0) { throw 'tar (WSL) failed' }
     Write-Host "Ready: $todoArchive"
 } finally {
     $todoTempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())

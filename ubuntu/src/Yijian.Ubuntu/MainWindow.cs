@@ -75,9 +75,9 @@ public sealed partial class MainWindow : Window {
     void ApplyTheme() {
         RequestedThemeVariant=state.Dark?ThemeVariant.Dark:ThemeVariant.Light;
         var colors=state.Dark
-            ?new[]{"#1e2421","#29322c","#f0f3ef","#b3beb5","#3a463e","#a1c6a7","#303e34","#d99b8f"}
-            :new[]{"#fbfcf9","#ffffff","#28382d","#8a978d","#e5ebe3","#4f765c","#edf3e9","#ad645a"};
-        var names=new[]{"Bg","Card","Fg","Muted","Line","Accent","Soft","Danger"};
+            ?new[]{"#1e2421","#29322c","#f0f3ef","#b3beb5","#3a463e","#a1c6a7","#303e34","#d99b8f","#43574a"}
+            :new[]{"#fbfcf9","#ffffff","#28382d","#8a978d","#e5ebe3","#4f765c","#edf3e9","#ad645a","#e4efe7"};
+        var names=new[]{"Bg","Card","Fg","Muted","Line","Accent","Soft","Danger","DropBright"};
         for(var i=0;i<names.Length;i++){if(palette.TryGetValue(names[i],out var brush))brush.Color=Color.Parse(colors[i]);else{brush=new(Color.Parse(colors[i]));palette.Add(names[i],brush);Resources[names[i]]=brush;}}
         Background=B("Bg");Foreground=B("Fg");
         foreach(var noteWin in openNotes)noteWin.ApplyTheme();
