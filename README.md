@@ -10,20 +10,20 @@ Windows 使用 C# / .NET 8 / WPF；Ubuntu 使用 C# / .NET 8 / Avalonia 11。两
 
 ## 下载与安装
 
-当前版本：**v0.1.3**。以下安装包均为 x86-64，普通用户推荐选择完整版。
+当前版本：**v0.1.4**。以下安装包均为 x86-64，普通用户推荐选择完整版。
 
-v0.1.3 为 Windows 与 Ubuntu 同步新增**小便签**功能：支持按快捷键（默认 `F2`，含窗口失焦时全局触发）或点击主界面顶部 `✍` 按钮打开多个可自由拖拽的便签窗口，支持输入文字与 `Ctrl+V` 粘贴剪贴板位图/图片文件/HTML 图片/本地图片路径；便签内容与图片仅保留在内存中不自动落盘，点击 `✕` 关闭即删除便签并清理预览临时文件，点击 `💾` 或按 `Ctrl+S` 可将便签及图片导出另存为 Markdown（`.md`），可在设置中自定义打开便签快捷键，双击图片可调用系统默认图片查看器预览。详见[版本记录](CHANGELOG.md)。
+v0.1.4 为 Windows 与 Ubuntu 同步支持**拖拽整理任务层级**：拖动任务手柄放到另一张卡片中央即可设为子任务（目标卡片高亮并显示“↳ 设为子任务”），放到卡片上、下边缘则显示插入线并作为同级任务插入；拖拽预览实时跟随指针，自动阻止拖入自身后代与已完成任务。详见[版本记录](CHANGELOG.md)。
 
 | 系统 | 完整版：自带 .NET 运行时 | 精简版：使用系统 .NET 运行时 |
 |---|---|---|
-| Windows 11 x64 | [安装包 · 50.4 MB](https://github.com/mixwcat/ToDo/releases/download/v0.1.1/YijianTodo-0.1.1-windows-x64-setup.exe) | [安装包 · 3.7 MB](https://github.com/mixwcat/ToDo/releases/download/v0.1.1/YijianTodo-0.1.1-windows-x64-lite-setup.exe) |
-| Ubuntu 22.04 / 24.04 / 26.04 amd64 | [deb · 31.3 MB](https://github.com/mixwcat/ToDo/releases/download/v0.1.3/YijianTodo-0.1.3-ubuntu-amd64.deb) | [deb · 9.5 MB](https://github.com/mixwcat/ToDo/releases/download/v0.1.3/YijianTodo-0.1.3-ubuntu-amd64-lite.deb) |
+| Windows 11 x64 | [安装包 · 50.4 MB](https://github.com/mixwcat/ToDo/releases/download/v0.1.4/YijianTodo-0.1.4-windows-x64-setup.exe) | [安装包 · 3.7 MB](https://github.com/mixwcat/ToDo/releases/download/v0.1.4/YijianTodo-0.1.4-windows-x64-lite-setup.exe) |
+| Ubuntu 22.04 / 24.04 / 26.04 amd64 | [deb · 31.4 MB](https://github.com/mixwcat/ToDo/releases/download/v0.1.4/YijianTodo-0.1.4-ubuntu-amd64.deb) | [deb · 9.5 MB](https://github.com/mixwcat/ToDo/releases/download/v0.1.4/YijianTodo-0.1.4-ubuntu-amd64-lite.deb) |
 
 完整版和精简版选择一种安装即可。安装包不在源码仓库中，请从 GitHub Releases 下载。Windows 双击 `.exe` 安装；Ubuntu 使用 `sudo apt install ./下载的文件名.deb`，具体要求见下文。
 
 更新或卸载前先从托盘菜单退出应用；两端卸载均保留用户任务、偏好和已记住的 Key。当前 Windows 安装包尚未进行代码签名。
 
-Linux v0.1.2 提供 [SHA256SUMS.txt](https://github.com/mixwcat/ToDo/releases/download/v0.1.2/SHA256SUMS.txt)，Windows v0.1.1 的校验文件见[对应 Release](https://github.com/mixwcat/ToDo/releases/tag/v0.1.1)。Windows 用 `Get-FileHash 文件名 -Algorithm SHA256` 对照；Ubuntu 用 `sha256sum 文件名` 对照。下载全部安装包后，也可执行 `sha256sum -c SHA256SUMS.txt`。
+v0.1.4 提供全部四个安装包的 [SHA256SUMS.txt](https://github.com/mixwcat/ToDo/releases/download/v0.1.4/SHA256SUMS.txt)。Windows 用 `Get-FileHash 文件名 -Algorithm SHA256` 对照；Ubuntu 用 `sha256sum 文件名` 对照。下载全部安装包后，也可执行 `sha256sum -c SHA256SUMS.txt`。
 
 ## 项目结构
 
@@ -55,7 +55,7 @@ ToDo/
 
 - 添加、修改、复制、直接删除任务，创建多层子任务；“我的任务”数量右侧的撤销按钮可按操作倒序连续撤销重命名和删除，删除撤销会恢复子任务。存在历史时按钮亮起，历史耗尽时灰色禁用，不弹出底部提示框或 AI。新增、完成、排序和展开收起不会清空历史，也不会被这个按钮撤销。
 - 撤销历史仅保留在当前运行中，最多 100 步，并限制保留的任务记录数量以控制内存；导入替换任务或撤销整个 AI 修改轮次时清空历史。
-- 点击任务文字或右侧三角展开、收起子任务；拖动左侧手柄调整同级未完成任务顺序。
+- 点击任务文字或右侧三角展开、收起子任务；拖动左侧手柄放到卡片中央设为子任务，放到上、下边缘作为同级任务插入，也可在同级间调整顺序，插入线与高亮卡片实时提示落点。
 - 完成主任务同时完成全部子任务；取消完成子任务会重新打开祖先。完成项排在未完成项之后，同级完成项按最近完成优先排列。
 - “我的任务”右侧切换显示已完成任务。支持紧凑布局、深色主题、窗口拖动与托盘。
 - **小便签**：按快捷键（默认 `F2`，支持窗口失焦时的全局快捷键及 `--open-note` 启动参数）或点击顶部 `✍` 按钮可打开多个独立便签窗口；便签窗口可自由拖拽与调整尺寸，支持输入文字及 `Ctrl+V` 粘贴剪贴板位图、图片文件、HTML 图片（`data:image` / `file://`）或本地图片路径（Ubuntu 端额外支持 `wl-paste` / `xclip` 回退）。便签内容与图片仅保留在内存中不自动写入磁盘，点击 `✕` 关闭即销毁便签并清理预览临时文件；点击 `💾`（或按 `Ctrl+S`）可将便签另存为 `.md` 文件，同时把图片导出到同级目录并生成 Markdown 图片链接。偏好设置中支持自定义打开便签的快捷键；双击便签中的图片即可生成临时预览文件并用系统默认图片查看器打开。
@@ -75,8 +75,8 @@ AI 按请求将任务清单和对话内容发送到你配置的服务；日常�
 
 | 安装包 | 使用方式 |
 |---|---|
-| `YijianTodo-0.1.1-windows-x64-setup.exe` | 完整版，自带 .NET，推荐普通用户使用 |
-| `YijianTodo-0.1.1-windows-x64-lite-setup.exe` | 精简版，需要系统已安装 .NET 8 Desktop Runtime x64 |
+| `YijianTodo-0.1.4-windows-x64-setup.exe` | 完整版，自带 .NET，推荐普通用户使用 |
+| `YijianTodo-0.1.4-windows-x64-lite-setup.exe` | 精简版，需要系统已安装 .NET 8 Desktop Runtime x64 |
 
 双击安装，为当前用户创建开始菜单、桌面入口和卸载项。安装位置默认是 `%LOCALAPPDATA%\Programs\YijianTodo`，无需管理员权限。升级和卸载前先从托盘退出；卸载保留 AppData 中的任务和 Key。当前生成的安装包没有代码签名。
 
@@ -103,17 +103,17 @@ cd ToDo
 
 ### 安装 .deb
 
-从 [GitHub Releases](https://github.com/mixwcat/ToDo/releases/latest) 下载 `YijianTodo-0.1.3-ubuntu-amd64.deb`，自带 .NET 运行时，在下载目录执行：
+从 [GitHub Releases](https://github.com/mixwcat/ToDo/releases/latest) 下载 `YijianTodo-0.1.4-ubuntu-amd64.deb`，自带 .NET 运行时，在下载目录执行：
 
 ```bash
-sudo apt install ./YijianTodo-0.1.3-ubuntu-amd64.deb
+sudo apt install ./YijianTodo-0.1.4-ubuntu-amd64.deb
 ```
 
-需要共用系统 .NET 时选择 `YijianTodo-0.1.3-ubuntu-amd64-lite.deb`。它声明 `dotnet-runtime-8.0` 依赖，需要系统软件源提供该包；Ubuntu 上使用的是 .NET Runtime，不需要 Windows Desktop Runtime。完整版和精简版是同一个软件包的两种构建，选择一种安装即可。
+需要共用系统 .NET 时选择 `YijianTodo-0.1.4-ubuntu-amd64-lite.deb`。它声明 `dotnet-runtime-8.0` 依赖，需要系统软件源提供该包；Ubuntu 上使用的是 .NET Runtime，不需要 Windows Desktop Runtime。完整版和精简版是同一个软件包的两种构建，选择一种安装即可。
 
 安装后从应用菜单启动，或执行 `yijian-todo`。软件安装在 `/usr/lib/yijian-todo`，任务仍保存在用户数据目录。卸载使用 `sudo apt remove yijian-todo`，保留用户任务及密钥环记录。
 
-`.deb` 会声明必要的系统库，Ubuntu 桌面通常已有大部分依赖；中文字体 `fonts-noto-cjk` 和记住 Key 所需的 `libsecret-tools` 是推荐项，缺少时 apt 可能额外安装。当前 `.deb` 完整版约 31.3 MB，精简版约 9.5 MB；这是安装包体积，运行内存需在目标设备实测。
+`.deb` 会声明必要的系统库，Ubuntu 桌面通常已有大部分依赖；中文字体 `fonts-noto-cjk` 和记住 Key 所需的 `libsecret-tools` 是推荐项，缺少时 apt 可能额外安装。当前 `.deb` 完整版约 31.4 MB，精简版约 9.5 MB；这是安装包体积，运行内存需在目标设备实测。
 
 ### 使用发布包
 
@@ -176,19 +176,19 @@ bash ubuntu/build.sh --framework-dependent
 Windows 安装器使用 NSIS，Ubuntu 安装器使用标准 Debian 包格式。以下命令在 Windows 根目录执行，需要 .NET 8 SDK、PowerShell 7 和 Python 3.10+：
 
 ```powershell
-.\build-release.ps1 -Version 0.1.1
+.\build-release.ps1 -Version 0.1.4
 ```
 
 它顺序生成四个安装包、校验文件和发布说明。也可分别构建：
 
 ```powershell
-.\windows\build-installer.ps1 -Version 0.1.1
-.\windows\build-installer.ps1 -Version 0.1.1 -Lite
-python ubuntu/build-deb.py --version 0.1.2
-python ubuntu/build-deb.py --version 0.1.2 --lite
+.\windows\build-installer.ps1 -Version 0.1.4
+.\windows\build-installer.ps1 -Version 0.1.4 -Lite
+python ubuntu/build-deb.py --version 0.1.4
+python ubuntu/build-deb.py --version 0.1.4 --lite
 ```
 
-请顺序执行，因为两个平台共用核心项目的构建目录。Windows 脚本优先使用已有的 `makensis.exe`；否则从 NSIS 官方下载固定版本 3.11 并校验 SHA-256，只解压到系统临时目录，不安装到系统。也可用 `-NsisCompiler /path/to/makensis.exe` 指定编译器。Ubuntu `.deb` 构建只使用 Python 标准库，不需要 WSL 或第三方 Python 包；`--runtime linux-arm64` 可生成 ARM64 包。
+请顺序执行，因为两个平台共用核心项目的构建目录。Windows 脚本优先使用已有的 `makensis.exe`；否则从 NuGet 下载官方 NSIS 3.11 分发包（`NSIS-Package`，SourceForge 直链已启用人机校验）并校验 SHA-256，只解压到系统临时目录，不安装到系统。也可用 `-NsisCompiler /path/to/makensis.exe` 指定编译器。Ubuntu `.deb` 构建只使用 Python 标准库，不需要 WSL 或第三方 Python 包；`--runtime linux-arm64` 可生成 ARM64 包。
 
 将 `releases` 中的四个安装包和 `SHA256SUMS.txt` 放入 GitHub Release，说明可参考同目录的 `RELEASE-NOTES.md`。构建产物不进入源码提交；GitHub Actions 已配置两端安装包构建，可手动指定版本号。
 
@@ -213,4 +213,4 @@ python ubuntu/build-deb.py --version 0.1.2 --lite
 
 可用 `dotnet build YijianTodo.sln -c Release` 编译两端；根目录 GitHub Actions 分别生成 Windows 与 Ubuntu 构建产物。诗库文本按二进制字节保存，避免 Git 换行转换破坏字节索引。
 
-当前已在 Windows 编译两个平台项目，完成隔离数据下的 Avalonia 无界面交互、本地模拟 AI 检查及安装包完整性校验，并在 WSL2（Ubuntu 24.04）中验证了 Linux 发布包的运行、历史便签清理及无本地落盘行为；v0.1.1 的连续撤销通过 38 项核心与界面检查。实际安装、卸载，以及真实 Ubuntu 桌面的托盘、密钥环和性能仍待实机验证；v0.1.2 已由用户在 Ubuntu 实机验证窗口拖动修复。
+当前已在 Windows 编译两个平台项目，完成隔离数据下的 Avalonia 无界面交互、本地模拟 AI 检查及安装包完整性校验，并在 WSL2（Ubuntu 24.04）中验证了 Linux 发布包的运行、历史便签清理及无本地落盘行为；v0.1.1 的连续撤销通过 38 项核心与界面检查。实际安装、卸载，以及真实 Ubuntu 桌面的托盘、密钥环和性能仍待实机验证；v0.1.2 已由用户在 Ubuntu 实机验证窗口拖动修复。v0.1.4 的拖拽变子任务功能两端共用同一套核心逻辑，Linux 完整包已通过 WSL2 隔离数据启动冒烟验证，拖拽落点与视觉反馈待 Ubuntu 实机确认。

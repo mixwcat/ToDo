@@ -1,5 +1,29 @@
 # 版本记录 · Changelog
 
+## v0.1.4 · 2026-11-29
+
+### 简体中文
+
+- Windows 与 Ubuntu 同步支持**拖拽整理任务层级**：拖动任务手柄到另一张卡片中央，即可把任务设为该任务的子任务，目标卡片高亮并显示“↳ 设为子任务”提示。
+- 拖到卡片上、下边缘时显示插入线，松手后作为同级任务插入到目标之前或之后；原有同级拖拽排序改由同一套逻辑完成，跨层级移动同样支持。
+- 拖拽预览实时跟随指针切换（高亮卡片 / 上、下缘插入线），移出或取消时立即恢复；设为子任务后目标父任务自动展开以显示新子任务。
+- 自动阻止把任务拖入自身或其后代（防止循环，层级上限 64）；已完成任务不能作为源或目标，状态栏提示“只能移动未完成的任务。”
+- 中英文拖拽提示文案同步更新；Ubuntu 端沿用指针捕获实现，X11 与 Wayland 行为一致。
+- 修复 CI 安装包构建失败：NSIS 工具链下载源由 SourceForge（已启用 JS 人机校验，阻断无人值守下载）切换为 NuGet 上的官方 NSIS 3.11 分发包，仍按 SHA-256 固定校验。
+
+验证：两平台项目在 Windows 编译通过（0 警告、0 错误）；Linux 完整版安装包已在 WSL2（Ubuntu）中通过隔离数据目录的启动冒烟验证。拖拽落点与视觉反馈仍待用户在真实 Ubuntu 桌面实机确认。
+
+### English
+
+- Added **drag-to-reorganize task hierarchy** to both Windows and Ubuntu: drag a task handle onto the middle of another card to make it a subtask; the target card brightens and shows a “↳ Make subtask” hint.
+- Dropping on a card's top or bottom edge shows an insertion line and inserts the task as a sibling before or after the target; same-level reordering now goes through the same logic, and cross-level moves work too.
+- Drop previews follow the pointer live (bright card, top/bottom insertion lines) and reset as soon as the drag leaves or is cancelled; the target parent expands automatically to reveal the new subtask.
+- Dropping a task onto itself or its descendants is rejected (cycle prevention, 64-level cap); completed tasks cannot be dragged or targeted, and the status bar shows “Only unfinished tasks can be moved.”
+- Drag hint strings updated in both languages; the Ubuntu port keeps pointer capture, so X11 and Wayland behave the same.
+- Fixed CI installer builds: the NSIS toolchain download moved from SourceForge (now behind a JavaScript challenge that blocks unattended downloads) to the official NSIS 3.11 distribution on NuGet, still pinned by SHA-256.
+
+Validation: both platform projects compile on Windows with zero warnings and errors; the Linux full installer passed an isolated-data startup smoke test under WSL2 (Ubuntu). Drop targets and visual feedback on a real Ubuntu desktop still await device confirmation.
+
 ## v0.1.3 · 2026-11-19
 
 ### 简体中文

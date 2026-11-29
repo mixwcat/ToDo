@@ -7,11 +7,11 @@ on:
     inputs:
       version:
         description: Release version
-        default: '0.1.3'
+        default: '0.1.4'
         required: true
 
 env:
-  YIJIAN_VERSION: ${{ inputs.version || '0.1.3' }}
+  YIJIAN_VERSION: ${{ inputs.version || '0.1.4' }}
 
 permissions:
   contents: read

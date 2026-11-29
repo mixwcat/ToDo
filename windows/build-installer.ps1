@@ -13,12 +13,19 @@ try {
         if ($todoInstalled) { $NsisCompiler = $todoInstalled.Source }
         else {
             $todoToolRoot = Join-Path ([IO.Path]::GetTempPath()) 'yijian-release-tools'
-            $NsisCompiler = Join-Path $todoToolRoot 'nsis-3.11/makensis.exe'
-            if (-not (Test-Path -LiteralPath $NsisCompiler)) {
+            # SourceForge direct downloads now sit behind a JavaScript challenge, which breaks
+            # unattended downloads on CI. The NSIS-Package feed on NuGet carries the same
+            # official NSIS 3.11 tree (makensis, Stubs, Plugins), pinned by SHA-256 below.
+            $todoNsisHome = Join-Path $todoToolRoot 'nsis-3.11-nuget'
+            $NsisCompiler = Join-Path $todoNsisHome 'NSIS/makensis.exe'
+            $todoNsisStubs = Join-Path $todoNsisHome 'NSIS/Stubs'
+            if (-not (Test-Path -LiteralPath $NsisCompiler) -or -not (Get-ChildItem -LiteralPath $todoNsisStubs -File -ErrorAction SilentlyContinue)) {
                 $todoToolArchive = Join-Path ([IO.Path]::GetTempPath()) ('Yijian-nsis-' + [Guid]::NewGuid().ToString('N') + '.zip')
-                Invoke-WebRequest 'https://downloads.sourceforge.net/project/nsis/NSIS%203/3.11/nsis-3.11.zip' -OutFile $todoToolArchive
-                if ((Get-FileHash -LiteralPath $todoToolArchive -Algorithm SHA256).Hash -ne 'C7D27F780DDB6CFFB4730138CD1591E841F4B7EDB155856901CDF5F214394FA1') { throw 'NSIS archive checksum mismatch' }
-                Expand-Archive -LiteralPath $todoToolArchive -DestinationPath $todoToolRoot -Force
+                Invoke-WebRequest 'https://www.nuget.org/api/v2/package/NSIS-Package/3.11.0.2' -OutFile $todoToolArchive
+                if ((Get-FileHash -LiteralPath $todoToolArchive -Algorithm SHA256).Hash -ne 'FB603934E8DD7F04D4D3EC757DC7FF990BD8CF372C082619B9C187B120EF4BD9') { throw 'NSIS package checksum mismatch' }
+                if (Test-Path -LiteralPath $todoNsisHome) { Remove-Item -LiteralPath $todoNsisHome -Recurse -Force }
+                Expand-Archive -LiteralPath $todoToolArchive -DestinationPath $todoNsisHome -Force
+                Remove-Item -LiteralPath $todoToolArchive -Force
             }
         }
     }
