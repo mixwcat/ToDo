@@ -6,17 +6,32 @@ namespace Yijian.Ubuntu.Platform;
 
 // Named pipes are local Unix sockets on Linux. No polling or open TCP port.
 internal sealed class SingleInstance : IDisposable {
-    readonly Mutex mutex;
+    readonly FileStream? fileLock;
+    readonly Mutex? mutex;
     readonly string pipeName;
     readonly CancellationTokenSource stop=new();
     readonly Task? listener;
     public bool IsFirst {get;}
     public event Action? Activated;
     public SingleInstance(string directory) {
-        var hash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Environment.UserName+Path.GetFullPath(directory))))[..24];
+        var fullDir=Path.GetFullPath(directory);
+        var hash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Environment.UserName+fullDir)))[..24];
         pipeName="yijian-todo-"+hash;
-        mutex=new Mutex(true,pipeName,out var created);IsFirst=created;
-        if(created)listener=ListenAsync();
+        if(OperatingSystem.IsLinux()) {
+            Directory.CreateDirectory(fullDir);
+            var lockPath=Path.Combine(fullDir,".instance.lock");
+            try {
+                // On Linux, .NET Mutex is scoped to the session directory, so use an OS file lock.
+                fileLock=new FileStream(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+                IsFirst=true;
+            } catch(IOException) {
+                IsFirst=false;
+            }
+        } else {
+            mutex=new Mutex(true,pipeName,out var created);
+            IsFirst=created;
+        }
+        if(IsFirst)listener=ListenAsync();
     }
     async Task ListenAsync() {
         while(!stop.IsCancellationRequested) {
@@ -34,5 +49,5 @@ internal sealed class SingleInstance : IDisposable {
     public void ActivateExisting(bool openNote=false) {
         try{using var client=new NamedPipeClientStream(".",pipeName,PipeDirection.Out,PipeOptions.CurrentUserOnly);client.Connect(1500);client.WriteByte(openNote?(byte)2:(byte)1);}catch(IOException){}catch(TimeoutException){}
     }
-    public void Dispose(){stop.Cancel();mutex.Dispose();/* Pending pipe I/O observes cancellation; no thread is blocked. */}
+    public void Dispose(){stop.Cancel();fileLock?.Dispose();mutex?.Dispose();/* Pending pipe I/O observes cancellation; no thread is blocked. */}
 }

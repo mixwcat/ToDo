@@ -7,32 +7,35 @@ on:
     inputs:
       version:
         description: Release version
-        default: '0.1.4'
+        default: '0.1.5'
         required: true
 
 env:
-  YIJIAN_VERSION: ${{ inputs.version || '0.1.4' }}
+  YIJIAN_VERSION: ${{ inputs.version || '0.1.5' }}
 
 permissions:
   contents: read
 
 jobs:
-  windows:
+  windows-rust:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 8.0.x
-      - name: Build Windows installers
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build and test Windows (Rust)
         shell: pwsh
         run: |
-          ./windows/build-installer.ps1 -Version $env:YIJIAN_VERSION
-          ./windows/build-installer.ps1 -Version $env:YIJIAN_VERSION -Lite
+          Push-Location rust
+          cargo test
+          Pop-Location
+          ./rust/build.ps1
+          New-Item -ItemType Directory -Path releases -Force | Out-Null
+          $zip = "releases/YijianTodo-$env:YIJIAN_VERSION-windows-x64-rust.zip"
+          Compress-Archive -Path "rust/一件Todo.exe", "rust/Assets" -DestinationPath $zip -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: yijian-todo-windows-x64
-          path: releases/*.exe
+          name: yijian-todo-windows-x64-rust
+          path: releases/*.zip
   ubuntu:
     runs-on: ubuntu-24.04
     steps:

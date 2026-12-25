@@ -34,11 +34,17 @@ public sealed class NoteWindow : Window {
     readonly TextBox editor;
     readonly SelectableTextBlock hintLabel;
     readonly Border outerBorder;
+    readonly Border badge;
+    readonly TextBlock badgeIcon;
+    readonly double initialLeft;
+    readonly double initialTop;
     bool isPasting;
     DateTime lastPasteTime = DateTime.MinValue;
 
     public NoteWindow(MainWindow owner, double initialLeft = double.NaN, double initialTop = double.NaN) {
         this.owner = owner;
+        this.initialLeft = initialLeft;
+        this.initialTop = initialTop;
         Width = 320;
         Height = 340;
         MinWidth = 220;
@@ -48,9 +54,6 @@ public sealed class NoteWindow : Window {
         WindowStartupLocation = double.IsFinite(initialLeft) && double.IsFinite(initialTop)
             ? WindowStartupLocation.Manual
             : WindowStartupLocation.CenterScreen;
-        if (double.IsFinite(initialLeft) && double.IsFinite(initialTop)) {
-            Position = new PixelPoint((int)initialLeft, (int)initialTop);
-        }
         Icon = owner.Icon;
         MainWindow.Localize(this, TitleProperty, "小便签");
 
@@ -82,16 +85,17 @@ public sealed class NoteWindow : Window {
             Height = 32
         };
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        var badge = new Border {
+        badgeIcon = new TextBlock {
+            Text = "✎",
+            FontSize = 13,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        badge = new Border {
             CornerRadius = new CornerRadius(6),
             Width = 22,
             Height = 22,
-            Child = new TextBlock {
-                Text = "✎",
-                FontSize = 13,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            }
+            Child = badgeIcon
         };
         var titleText = new TextBlock { FontSize = 14, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         MainWindow.Localize(titleText, TextBlock.TextProperty, "小便签");
@@ -134,6 +138,7 @@ public sealed class NoteWindow : Window {
         // Footer hint / status
         hintLabel = owner.Label("双击使用系统图片查看器打开", 10, "Muted", false);
         hintLabel.Margin = new Thickness(14, 2, 14, 10);
+        hintLabel.IsVisible = false;
         MainWindow.Place(main, hintLabel, 2);
 
         // Single tunnel KeyDown handler on the window to avoid duplicate triggers
@@ -141,7 +146,21 @@ public sealed class NoteWindow : Window {
 
         ApplyTheme();
 
-        Opened += (s, e) => editor.Focus();
+        Opened += (s, e) => {
+            if (double.IsFinite(this.initialLeft) && double.IsFinite(this.initialTop)) {
+                var work = Screens.ScreenFromWindow(owner)?.WorkingArea ?? Screens.Primary?.WorkingArea;
+                if (work.HasValue) {
+                    var w = Width * RenderScaling;
+                    var h = Height * RenderScaling;
+                    var x = Math.Clamp(this.initialLeft, work.Value.X, Math.Max(work.Value.X, work.Value.Right - w));
+                    var y = Math.Clamp(this.initialTop, work.Value.Y, Math.Max(work.Value.Y, work.Value.Bottom - h));
+                    Position = new PixelPoint((int)x, (int)y);
+                } else {
+                    Position = new PixelPoint((int)this.initialLeft, (int)this.initialTop);
+                }
+            }
+            editor.Focus();
+        };
         Closed += (s, e) => {
             CleanupAllTempFiles();
             owner.OnNoteWindowClosed(this);
@@ -189,6 +208,8 @@ public sealed class NoteWindow : Window {
         Foreground = owner.B("Fg");
         outerBorder.Background = owner.B("Bg");
         outerBorder.BorderBrush = owner.B("Line");
+        badge.Background = owner.B("Accent");
+        badgeIcon.Foreground = owner.B("Bg");
     }
 
     async void OnEditorPastingFromClipboard(object? sender, RoutedEventArgs e) {

@@ -1,5 +1,33 @@
 # 版本记录 · Changelog
 
+## v0.1.5 · 2026-12-25
+
+### 简体中文
+
+- **Windows 端全面迁移至 Rust（Win32 + Direct2D / DirectWrite + WinHTTP）**：移除原 WPF 版本（`windows/`）及 `tools/` 启动脚本，保留 `rust/` 与 `ubuntu/` 两个平台实现。可执行文件约 2.2 MB（便携包 `6.0 MB`），无需 .NET 运行时，空载内存大幅降低（Working Set 约 32 MB / Private Memory 约 11 MB），完全兼容原有 `%LOCALAPPDATA%\YijianTodo\state.json` 与 `key.dpapi`。
+- **双端同级任务视觉标志**：为主任务（第 0 级）和 1–4 级子任务增加柔和卡片底色、边框色与右侧圆角同色竖条标志（超过 4 级在子任务色板间循环，浅色与深色主题实时适配）。
+- **双端交互同步**：支持双击任务直接修改名称；诗句右侧新增 `↻` 按钮可手动换一句诗。
+- **Ubuntu 端关键修复**：
+  - 修复 `GlobalHotkey.cs` 中 64 位 Linux `XKeyEvent` 结构体字段偏移错误（`state: 84→80`、`keycode: 88→84`），解决 `Alt+A` / `F2` 等快捷键被 X11 拦截后无法打开便签的问题。
+  - 修复 `SingleInstance.cs` 在 Linux 下跨会话单实例互斥失效问题（改用数据目录内的独占文件锁 `.instance.lock`），`--open-note` 现可稳定路由至已有实例。
+  - 修复 `NoteWindow.cs` 顶部绿色徽章着色、无图片时隐藏底部提示，并将窗口定位移至 `Opened` 事件内按工作区约束。
+- 更新 `YijianTodo.sln`、`build-release.ps1` 及 GitHub Actions 工作流为 `rust/` + `ubuntu/` 双端构建。
+
+验证：Rust 端 `cargo test` 8 项测试通过、Release 无警告构建并通过隔离目录冒烟测试；Ubuntu 端 `dotnet build` 无警告通过，`.deb` 与便携包已在 WSL2（Ubuntu）中验证 `Alt+A` 快捷键、单实例 `--open-note` 路由及小便签渲染。
+
+### English
+
+- **Migrated Windows edition to Rust (Win32 + Direct2D / DirectWrite + WinHTTP)**: removed the legacy WPF implementation (`windows/`) and `tools/` launch scripts, keeping `rust/` and `ubuntu/`. The native executable is ~2.2 MB (`6.0 MB` portable zip), requires no .NET runtime, uses significantly less idle memory (~32 MB Working Set / ~11 MB Private Memory), and remains fully compatible with existing `%LOCALAPPDATA%\YijianTodo\state.json` and `key.dpapi`.
+- **Same-level task visual indicators (both platforms)**: added subtle card background tints, matching borders, and right-side rounded colored vertical bars for top-level tasks and subtask depths 1–4 (deeper subtasks cycle across levels 1–4, adapting live to light and dark themes).
+- **Interaction parity**: added double-click-to-edit on task titles and a `↻` button beside the poem to pick a new couplet on demand.
+- **Ubuntu fixes**:
+  - Fixed 64-bit Linux `XKeyEvent` struct offsets in `GlobalHotkey.cs` (`state: 84→80`, `keycode: 88→84`), resolving shortcuts like `Alt+A` / `F2` being swallowed by X11 without opening sticky notes.
+  - Fixed cross-session single-instance locking on Linux in `SingleInstance.cs` by switching to an exclusive file lock (`.instance.lock`), so `--open-note` routes cleanly to the running instance.
+  - Fixed sticky note badge colors, hid the bottom image-viewer hint when no images are pasted, and moved window positioning into `Opened` clamped to the working area in `NoteWindow.cs`.
+- Updated `YijianTodo.sln`, `build-release.ps1`, and GitHub Actions workflow for `rust/` + `ubuntu/`.
+
+Validation: Rust `cargo test` passed (8/8) with a warning-free Release build and isolated-data smoke check. Ubuntu Release build passed with zero warnings, and `Alt+A`, single-instance `--open-note` routing, and sticky note rendering were verified in WSL2 (Ubuntu).
+
 ## v0.1.4 · 2026-11-29
 
 ### 简体中文

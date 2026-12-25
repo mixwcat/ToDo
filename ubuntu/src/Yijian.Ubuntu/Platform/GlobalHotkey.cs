@@ -21,8 +21,8 @@ internal sealed class GlobalHotkey : IDisposable {
     [StructLayout(LayoutKind.Explicit, Size = 192)]
     struct XEvent {
         [FieldOffset(0)] public int type;
-        [FieldOffset(84)] public uint state;
-        [FieldOffset(88)] public uint keycode;
+        [FieldOffset(80)] public uint state;
+        [FieldOffset(84)] public uint keycode;
     }
 
     [DllImport("libX11.so.6")] static extern IntPtr XOpenDisplay(IntPtr display);

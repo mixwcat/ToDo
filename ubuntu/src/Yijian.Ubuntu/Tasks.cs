@@ -27,7 +27,18 @@ public sealed partial class MainWindow {
         taskList=new ListBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0)};
         ScrollViewer.SetHorizontalScrollBarVisibility(taskList,ScrollBarVisibility.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(taskList,ScrollBarVisibility.Auto);
-        taskList.ItemTemplate=new FuncDataTemplate<TaskRow>((row,scope)=>row==null?new Border():TaskCard(row));area.Children.Add(taskList);
+        taskList.ItemTemplate=new FuncDataTemplate<TaskRow>((row,scope)=>row==null?new Border():TaskCard(row));
+        taskList.AddHandler(PointerPressedEvent,TaskDoubleClick,RoutingStrategies.Tunnel);area.Children.Add(taskList);
+    }
+    void TaskDoubleClick(object? sender,PointerPressedEventArgs e) {
+        if(e.ClickCount!=2||!e.GetCurrentPoint(taskList).Properties.IsLeftButtonPressed)return;
+        TaskCardRefs? refs=null;
+        for(var v=e.Source as Visual;v!=null&&v!=taskList;v=v.GetVisualParent()) {
+            if(v is Control{Tag:"noedit"})return;
+            if(v is Grid{Tag:TaskCardRefs r}){refs=r;break;}
+        }
+        if(refs==null)return;
+        draggedId=null;dragging=false;e.Handled=true;EditTask(refs.Row.Task.Id,null);
     }
     Control MakeDropLine(VerticalAlignment align) {
         var line=new Grid{Height=7,VerticalAlignment=align,IsVisible=false,IsHitTestVisible=false};
@@ -35,23 +46,27 @@ public sealed partial class MainWindow {
         line.Children.Add(new Border{Height=3,Margin=new Thickness(3,0,2,0),CornerRadius=new CornerRadius(1.5),VerticalAlignment=VerticalAlignment.Center,Background=B("Accent")});
         return line;
     }
+    static int LevelIndex(int depth) => depth <= 0 ? 0 : 1 + (depth - 1) % 4;
     Control TaskCard(TaskRow row) {
         var task=row.Task;
-        var content=new Grid{ColumnDefinitions=new ColumnDefinitions("23,25,*,24,23"),MinHeight=28};
-        var border=new Border{Margin=new Thickness(0,3),Padding=new Thickness(5,state.Compact?5:11),CornerRadius=new CornerRadius(10),BorderBrush=B("Line"),BorderThickness=new Thickness(1),Background=B("Card"),Opacity=task.Done?.60:1,Child=content};
-        var drag=Btn("⠿","拖动调整顺序，或拖到其他任务上设为子任务",()=>{});drag.Cursor=new Cursor(StandardCursorType.SizeAll);drag.Foreground=B("Muted");drag.Padding=new Thickness(2,0);drag.Height=28;
+        var lvl=LevelIndex(row.Depth);
+        var content=new Grid{ColumnDefinitions=new ColumnDefinitions("23,25,*,24,23,9"),MinHeight=28};
+        var border=new Border{Margin=new Thickness(0,3),Padding=new Thickness(5,state.Compact?5:11),CornerRadius=new CornerRadius(10),BorderBrush=B($"LevelBorder{lvl}"),BorderThickness=new Thickness(1),Background=B($"LevelCard{lvl}"),Opacity=task.Done?.60:1,Child=content};
+        var drag=Btn("⠿","拖动调整顺序，或拖到其他任务上设为子任务",()=>{});drag.Tag="noedit";drag.Cursor=new Cursor(StandardCursorType.SizeAll);drag.Foreground=B("Muted");drag.Padding=new Thickness(2,0);drag.Height=28;
         drag.AddHandler(PointerPressedEvent,(s,e)=>{if(task.Done||!e.GetCurrentPoint(drag).Properties.IsLeftButtonPressed)return;draggedId=task.Id;dragOrigin=e.GetPosition(taskList);dragging=false;e.Pointer.Capture(drag);e.Handled=true;},RoutingStrategies.Tunnel);
         drag.AddHandler(PointerMovedEvent,(s,e)=>DragTask(e),RoutingStrategies.Tunnel);
         drag.AddHandler(PointerReleasedEvent,(s,e)=>DropTask(drag,e),RoutingStrategies.Tunnel);
         drag.PointerCaptureLost+=(s,e)=>{draggedId=null;dragging=false;ClearDropHighlight();};Place(content,drag);
-        var check=new CheckBox{IsChecked=task.Done,Height=28,VerticalAlignment=VerticalAlignment.Center};Localize(check,ToolTip.TipProperty,"标记完成");check.Click+=(s,e)=>{store.Complete(task.Id,!task.Done);e.Handled=true;};Place(content,check,0,1);
+        var check=new CheckBox{IsChecked=task.Done,Height=28,VerticalAlignment=VerticalAlignment.Center,Tag="noedit"};Localize(check,ToolTip.TipProperty,"标记完成");check.Click+=(s,e)=>{store.Complete(task.Id,!task.Done);e.Handled=true;};Place(content,check,0,1);
         var title=new TextBlock{Text=task.Title,Foreground=B("Fg"),TextWrapping=TextWrapping.Wrap,FontSize=13,LineHeight=22,VerticalAlignment=VerticalAlignment.Center,TextDecorations=task.Done?TextDecorations.Strikethrough:null};
         void Toggle(){if(row.HasChildren)store.Collapse(task.Id,!task.Collapsed);}
-        var name=Btn("",row.HasChildren?(task.Collapsed?"点击展开子任务":"点击收起子任务"):"右键管理任务",Toggle);name.Content=title;name.MinHeight=28;name.Padding=new Thickness(3,0);name.VerticalAlignment=VerticalAlignment.Center;name.HorizontalContentAlignment=HorizontalAlignment.Stretch;Place(content,name,0,2);
+        var name=Btn("",row.HasChildren?(task.Collapsed?"点击展开子任务":"点击收起子任务"):"双击修改，右键管理任务",Toggle);name.Content=title;name.MinHeight=28;name.Padding=new Thickness(3,0);name.VerticalAlignment=VerticalAlignment.Center;name.HorizontalContentAlignment=HorizontalAlignment.Stretch;Place(content,name,0,2);
         var childBadge=new Border{Background=B("Soft"),BorderBrush=B("Accent"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(6),Padding=new Thickness(7,2),Margin=new Thickness(6,0,0,0),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,IsVisible=false,IsHitTestVisible=false,Child=new TextBlock{Text="↳ "+T("设为子任务"),FontSize=10,FontWeight=FontWeight.SemiBold,Foreground=B("Accent")}};
         Place(content,childBadge,0,2);
-        var arrow=Btn(row.HasChildren?(task.Collapsed?"▸":"▾"):"",row.HasChildren?(task.Collapsed?"点击展开子任务":"点击收起子任务"):"右键管理任务",Toggle);arrow.Padding=new Thickness(2,0);arrow.Height=28;arrow.Foreground=B("Muted");Place(content,arrow,0,3);
-        var more=Btn("⋯","任务菜单",()=>{var menu=TaskMenu(task.Id);menu.Open(border);});more.Padding=new Thickness(2,0);more.Height=28;more.Foreground=B("Muted");Place(content,more,0,4);
+        var arrow=Btn(row.HasChildren?(task.Collapsed?"▸":"▾"):"",row.HasChildren?(task.Collapsed?"点击展开子任务":"点击收起子任务"):"右键管理任务",Toggle);arrow.Tag="noedit";arrow.Padding=new Thickness(2,0);arrow.Height=28;arrow.Foreground=B("Muted");Place(content,arrow,0,3);
+        var more=Btn("⋯","任务菜单",()=>{var menu=TaskMenu(task.Id);menu.Open(border);});more.Tag="noedit";more.Padding=new Thickness(2,0);more.Height=28;more.Foreground=B("Muted");Place(content,more,0,4);
+        var marker=new Border{Width=4,MinHeight=14,Margin=new Thickness(3,2,2,2),CornerRadius=new CornerRadius(2),Background=B($"LevelMarker{lvl}"),VerticalAlignment=VerticalAlignment.Stretch,IsHitTestVisible=false,Tag="noedit"};
+        Place(content,marker,0,5);
         border.ContextMenu=TaskMenu(task.Id);
         var topLine=MakeDropLine(VerticalAlignment.Top);
         var bottomLine=MakeDropLine(VerticalAlignment.Bottom);
@@ -94,8 +109,9 @@ public sealed partial class MainWindow {
     }
     void ClearDropHighlight() {
         if(dropHighlight==null)return;
-        dropHighlight.Card.Background=B("Card");
-        dropHighlight.Card.BorderBrush=B("Line");
+        var lvl=LevelIndex(dropHighlight.Row.Depth);
+        dropHighlight.Card.Background=B($"LevelCard{lvl}");
+        dropHighlight.Card.BorderBrush=B($"LevelBorder{lvl}");
         dropHighlight.Card.BorderThickness=new Thickness(1);
         dropHighlight.Card.Padding=new Thickness(5,state.Compact?5:11);
         dropHighlight.TopLine.IsVisible=false;
@@ -107,8 +123,9 @@ public sealed partial class MainWindow {
         if(dropHighlight!=null&&dropHighlight!=refs)ClearDropHighlight();
         dropHighlight=refs;
         var inside=mode==TaskDropMode.Inside;
-        refs.Card.Background=B(inside?"DropBright":"Card");
-        refs.Card.BorderBrush=B(inside?"Accent":"Line");
+        var lvl=LevelIndex(refs.Row.Depth);
+        refs.Card.Background=B(inside?"DropBright":$"LevelCard{lvl}");
+        refs.Card.BorderBrush=B(inside?"Accent":$"LevelBorder{lvl}");
         refs.Card.BorderThickness=new Thickness(inside?2:1);
         refs.Card.Padding=inside?new Thickness(4,state.Compact?4:10):new Thickness(5,state.Compact?5:11);
         refs.TopLine.IsVisible=mode==TaskDropMode.Before;

@@ -1,7 +1,8 @@
 **/bin/
 **/obj/
-/windows/一件Todo.exe
-/windows/Assets/
+/rust/target/
+/rust/一件Todo.exe
+/rust/Assets/
 /ubuntu/dist/
 /releases/
 .vs/

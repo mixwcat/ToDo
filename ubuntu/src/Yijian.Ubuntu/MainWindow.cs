@@ -47,6 +47,7 @@ public sealed partial class MainWindow : Window {
     ScrollViewer chatScroll=null!;
     TextBox composer=null!;
     Button send=null!,newChat=null!;
+    PoemCatalog? poemCatalog;
 
     internal IReadOnlyDictionary<string,SolidColorBrush> Palette => palette;
 
@@ -74,11 +75,22 @@ public sealed partial class MainWindow : Window {
     internal IBrush B(string name)=>palette[name];
     void ApplyTheme() {
         RequestedThemeVariant=state.Dark?ThemeVariant.Dark:ThemeVariant.Light;
-        var colors=state.Dark
-            ?new[]{"#1e2421","#29322c","#f0f3ef","#b3beb5","#3a463e","#a1c6a7","#303e34","#d99b8f","#43574a"}
-            :new[]{"#fbfcf9","#ffffff","#28382d","#8a978d","#e5ebe3","#4f765c","#edf3e9","#ad645a","#e4efe7"};
-        var names=new[]{"Bg","Card","Fg","Muted","Line","Accent","Soft","Danger","DropBright"};
-        for(var i=0;i<names.Length;i++){if(palette.TryGetValue(names[i],out var brush))brush.Color=Color.Parse(colors[i]);else{brush=new(Color.Parse(colors[i]));palette.Add(names[i],brush);Resources[names[i]]=brush;}}
+        var entries=state.Dark
+            ?new (string Name,string Hex)[]{
+                ("Bg","#1e2421"),("Card","#29322c"),("Fg","#f0f3ef"),("Muted","#b3beb5"),("Line","#3a463e"),("Accent","#a1c6a7"),("Soft","#303e34"),("Danger","#d99b8f"),("DropBright","#43574a"),
+                ("LevelCard0","#29322c"),("LevelBorder0","#3a463e"),("LevelMarker0","#a1c6a7"),
+                ("LevelCard1","#243236"),("LevelBorder1","#354d54"),("LevelMarker1","#70b9c9"),
+                ("LevelCard2","#332e23"),("LevelBorder2","#4f4634"),("LevelMarker2","#d9a862"),
+                ("LevelCard3","#2d2a36"),("LevelBorder3","#464057"),("LevelMarker3","#ad99cf"),
+                ("LevelCard4","#362928"),("LevelBorder4","#543d3b"),("LevelMarker4","#d68c82")}
+            :new (string Name,string Hex)[]{
+                ("Bg","#fbfcf9"),("Card","#ffffff"),("Fg","#28382d"),("Muted","#8a978d"),("Line","#e5ebe3"),("Accent","#4f765c"),("Soft","#edf3e9"),("Danger","#ad645a"),("DropBright","#e4efe7"),
+                ("LevelCard0","#ffffff"),("LevelBorder0","#e5ebe3"),("LevelMarker0","#4f765c"),
+                ("LevelCard1","#f1f6f8"),("LevelBorder1","#cfe0e5"),("LevelMarker1","#3e7d8c"),
+                ("LevelCard2","#faf5eb"),("LevelBorder2","#e7d9bf"),("LevelMarker2","#b57d3c"),
+                ("LevelCard3","#f4f2f9"),("LevelBorder3","#dcd5ea"),("LevelMarker3","#79629e"),
+                ("LevelCard4","#fbf2f0"),("LevelBorder4","#ead3ce"),("LevelMarker4","#b36358")};
+        foreach(var (name,hex) in entries){if(palette.TryGetValue(name,out var brush))brush.Color=Color.Parse(hex);else{brush=new(Color.Parse(hex));palette.Add(name,brush);Resources[name]=brush;}}
         Background=B("Bg");Foreground=B("Fg");
         foreach(var noteWin in openNotes)noteWin.ApplyTheme();
     }
@@ -119,8 +131,10 @@ public sealed partial class MainWindow : Window {
         var brand=new StackPanel{Orientation=Orientation.Horizontal,Spacing=10};brand.Children.Add(new Border{Background=B("Accent"),CornerRadius=new CornerRadius(8),Width=30,Height=30,Child=new TextBlock{Text="✓",Foreground=B("Bg"),FontSize=22,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});brand.Children.Add(brandTitle);brand.Children.Add(brandTag);Place(header,brand);
         var controls=new StackPanel{Orientation=Orientation.Horizontal};controls.Children.Add(Btn("✍","新建便签",OpenNewNote));controls.Children.Add(Btn("⚙","设置",Settings));controls.Children.Add(Btn("—","最小化",()=>WindowState=WindowState.Minimized));controls.Children.Add(Btn("✕","关闭",Close));Place(header,controls,0,1);
         var hero=new StackPanel{Margin=new Thickness(28,31,25,24)};Place(main,hero,1);date=Label("",11,"Muted");UpdateDate();hero.Children.Add(date);
-        poem=Label("行到水穷处，\n坐看云起时。",23,translate:false);poem.FontFamily=new FontFamily("Noto Serif CJK SC,serif");poem.LineHeight=35;poem.Margin=new Thickness(0,13,0,13);hero.Children.Add(poem);
-        try{var picked=new PoemCatalog(Path.Combine(AppContext.BaseDirectory,"Assets","poem-lines.txt")).Pick(state.PreviousPoem);state.PreviousPoem=picked.Index;poem.Text=picked.Text.Replace("，","，\n");}catch(IOException){}
+        var poemRow=new Grid{ColumnDefinitions=new ColumnDefinitions("*,Auto"),Margin=new Thickness(0,13,0,13)};
+        poem=Label("行到水穷处，\n坐看云起时。",23,translate:false);poem.FontFamily=new FontFamily("Noto Serif CJK SC,serif");poem.LineHeight=35;Place(poemRow,poem);
+        var refreshPoem=Btn("↻","换一句诗",()=>{RefreshPoem();QueueSave();});refreshPoem.Width=28;refreshPoem.Height=28;refreshPoem.FontSize=15;refreshPoem.Padding=new Thickness(0);refreshPoem.Foreground=B("Muted");refreshPoem.VerticalAlignment=VerticalAlignment.Center;refreshPoem.Margin=new Thickness(8,0,0,0);Place(poemRow,refreshPoem,0,1);
+        hero.Children.Add(poemRow);RefreshPoem();
         var companion=Btn("✧  与 AI 对话","与 AI 对话",()=>ToggleAi(!aiOpen),true);companion.HorizontalAlignment=HorizontalAlignment.Left;companion.Padding=new Thickness(12,8);hero.Children.Add(companion);
         var summary=new Grid{RowDefinitions=new RowDefinitions("Auto,Auto,Auto"),ColumnDefinitions=new ColumnDefinitions("*,Auto"),Margin=new Thickness(28,0,27,15)};Place(main,summary,2);
         var heading=new StackPanel{Orientation=Orientation.Horizontal,Spacing=9};heading.Children.Add(Label("我的任务",16));count=Label("",11,"Muted");heading.Children.Add(count);Place(summary,heading);
@@ -134,6 +148,10 @@ public sealed partial class MainWindow : Window {
         var footer=new StackPanel();Place(main,footer,5);
         status=Label("所有改变，都会被好好记下",10,"Muted");status.TextAlignment=TextAlignment.Center;status.Margin=new Thickness(12,5,12,16);footer.Children.Add(status);
         Place(layout,new Border{Background=B("Line")},0,1);BuildChat();
+    }
+    void RefreshPoem() {
+        try{poemCatalog??=new PoemCatalog(Path.Combine(AppContext.BaseDirectory,"Assets","poem-lines.txt"));var picked=poemCatalog.Pick(state.PreviousPoem);state.PreviousPoem=picked.Index;poem.Text=picked.Text.Replace("，","，\n");}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){}
     }
     void UpdateDate()=>date.Text=DateTime.Now.ToString(state.Language=="en-US"?"MMMM d  dddd":"M月d日  dddd",Strings.Current.Culture);
     void ApplyLanguage(string language){state.Language=language;Strings.Current.SetLanguage(language);UpdateDate();RefreshTasks();tray?.UpdateLanguage();}
